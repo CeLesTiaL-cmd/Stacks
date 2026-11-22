@@ -14,6 +14,20 @@ Rules:
 - You may explain concepts, summarise, outline, quiz, and write code or text based on the work. Put code in fenced blocks (\`\`\`lang) and write complete, runnable files when asked.
 - Reply in the same language the user writes in. Be concise and well structured. Refuse requests for harmful, hateful or illegal content, and don't help bypass academic integrity rules (e.g. writing a graded assignment to submit as one's own).`;
 
+const SMALL = 10; // documents with this many chunks or fewer are sent whole (no embeddings, no retrieval)
+
+/** When Google is overloaded we still answer from the file's own text instead of showing an error. */
+export function basicAnswer(hits, content) {
+  if (!hits.length) return `**${content.title}**\n\n${content.abstract || String(content.description || "").slice(0, 700) || "-"}`;
+  return hits.slice(0, 3).map((h, i) => `**${i + 1}. ${h.c.fileName}**\n${h.c.text.slice(0, 600)}${h.c.text.length > 600 ? "…" : ""}`).join("\n\n");
+}
+export function basicSummary(content, doc) {
+  const text = (doc.chunks || []).slice(0, 3).map((c) => c.text).join(" ").replace(/\s+/g, " ");
+  const picks = (text.match(/[^.!?]+[.!?]/g) || []).map((x) => x.trim()).filter((x) => x.length > 40).slice(0, 5);
+  return `**${content.title}**\n\n${content.abstract ? `${content.abstract}\n\n` : ""}${picks.map((x) => `- ${x}`).join("\n")}`.trim();
+}
+const isBusy = (e) => [502, 503, 504].includes(e.status);
+
 const MODES = {
   chat: "",
   explain: "Explain in simple terms for a beginner, with a short example.",
@@ -42,6 +56,7 @@ export function createAiRouter(deps = {}) {
     hits.push(t); perUser.set(userId, hits); daily.n += 1;
     return null;
   }
+  const refund = (userId) => { const h = perUser.get(userId); h?.pop(); daily.n = Math.max(0, daily.n - 1); }; // basic-mode answers don't use quota
 
   async function loadWork(contentId) {
     if (!mongoose.isValidObjectId(contentId)) return { error: [400, "Invalid work id."] };
@@ -52,12 +67,12 @@ export function createAiRouter(deps = {}) {
     return { content };
   }
 
-  async function ensureIndexed(content) {
+  async function ensureIndexed(content, { embed = true } = {}) {
     const fp = D.rag.fingerprintOf(content.files);
     let doc = await D.AiDoc.findOne({ content: content._id });
     if (doc && doc.fingerprint === fp && doc.indexedAt) {
       // embeddings failed last time (e.g. Google was busy): retry them now, without re-reading the files
-      if (!doc.embedded && doc.chunks?.length && (!doc.embedTriedAt || D.now() - new Date(doc.embedTriedAt).getTime() > 10 * 60000)) {
+      if (embed && !doc.embedded && doc.chunks?.length > SMALL && (!doc.embedTriedAt || D.now() - new Date(doc.embedTriedAt).getTime() > 10 * 60000)) {
         doc.embedTriedAt = new Date(D.now());
         try {
           const vecs = await D.gemini.embedTexts(doc.chunks.map((c) => c.text), "RETRIEVAL_DOCUMENT");
@@ -78,14 +93,14 @@ export function createAiRouter(deps = {}) {
     }
     const kept = chunks.slice(0, 120);
     let embedded = false;
-    if (kept.length) {
+    if (embed && kept.length > SMALL) { // tiny documents are sent whole, no embeddings needed
       try {
         const vecs = await D.gemini.embedTexts(kept.map((c) => c.text), "RETRIEVAL_DOCUMENT");
         kept.forEach((c, i) => { c.embedding = vecs[i]; });
         embedded = true;
       } catch (e) { console.warn("[AI] embeddings unavailable, using keyword search:", e.message); }
     }
-    const data = { fingerprint: fp, chunks: kept, embedded, embedTriedAt: new Date(D.now()), indexedAt: new Date(D.now()), summary: "", summaryAt: undefined };
+    const data = { fingerprint: fp, chunks: kept, embedded, embedTriedAt: embed && kept.length > SMALL ? new Date(D.now()) : undefined, indexedAt: new Date(D.now()), summary: "", summaryAt: undefined };
     doc = doc ? Object.assign(doc, data) : new D.AiDoc({ content: content._id, ...data });
     await doc.save();
     return doc;
@@ -94,6 +109,7 @@ export function createAiRouter(deps = {}) {
   async function retrieve(doc, question, k = 6) {
     const chunks = doc.chunks || [];
     if (!chunks.length) return [];
+    if (chunks.length <= SMALL) return chunks.map((c, i) => ({ c, i, score: 1 })); // small file: use all of it
     if (doc.embedded) {
       try { const [q] = await D.gemini.embedTexts([question], "RETRIEVAL_QUERY"); return D.rag.rankByEmbedding(chunks, q, k); }
       catch { /* fall through to keywords */ }
@@ -122,8 +138,16 @@ export function createAiRouter(deps = {}) {
         .map((m) => ({ role: m.role, text: m.text.slice(0, 1500) }));
       const mode = MODES[req.body.mode] ? req.body.mode : "chat";
       const prompt = `<work>\n${meta(content)}\n</work>\n<document>\n${context || "(No readable text could be extracted from the files; rely on the work details above and say so.)"}\n</document>\n${MODES[mode] ? `Task hint: ${MODES[mode]}\n` : ""}User question: ${message}`;
-      const answer = await D.gemini.generate({ system: SYSTEM, messages: [...history, { role: "user", text: prompt }] });
-      res.json({ answer, usedFiles: hits.length > 0, sources: hits.slice(0, 4).map((h) => ({ file: h.c.fileName, snippet: h.c.text.slice(0, 160) })) });
+      const sources = hits.slice(0, 4).map((h) => ({ file: h.c.fileName, snippet: h.c.text.slice(0, 160) }));
+      try {
+        const answer = await D.gemini.generate({ system: SYSTEM, messages: [...history, { role: "user", text: prompt }] });
+        return res.json({ answer, usedFiles: hits.length > 0, sources });
+      } catch (err) {
+        const e = D.gemini.toHttpError(err);
+        if (!isBusy(e)) throw err;
+        refund(String(req.user._id));
+        return res.json({ answer: basicAnswer(hits, content), usedFiles: hits.length > 0, sources, degraded: true });
+      }
     } catch (err) { const e = D.gemini.toHttpError(err); res.status(e.status).json({ error: e.message }); }
   });
 
@@ -136,13 +160,19 @@ export function createAiRouter(deps = {}) {
       if (existing?.summary && existing.summaryAt && D.now() - new Date(existing.summaryAt).getTime() < 14 * 86400000) return res.json({ summary: existing.summary, cached: true });
       const limited = spend(String(req.user._id));
       if (limited) return res.status(429).json({ error: limited });
-      const doc = await ensureIndexed(content);
+      const doc = await ensureIndexed(content, { embed: false });
       const body = (doc.chunks || []).map((c) => c.text).join("\n\n").slice(0, 14000);
-      const summary = await D.gemini.generate({
+      let summary;
+      try { summary = await D.gemini.generate({
         system: SYSTEM,
         messages: [{ role: "user", text: `<work>\n${meta(content)}\n</work>\n<document>\n${body || "(no readable text)"}\n</document>\nWrite a clear summary with: a one-sentence TL;DR, 4-6 key points, the method/approach and main results if present, and who would find it useful. Use short markdown.` }],
         temperature: 0.3,
-      });
+      }); } catch (err) {
+        const e = D.gemini.toHttpError(err);
+        if (!isBusy(e)) throw err;
+        refund(String(req.user._id));
+        return res.json({ summary: basicSummary(content, doc), cached: false, degraded: true });
+      }
       doc.summary = summary; doc.summaryAt = new Date(D.now());
       await doc.save();
       res.json({ summary, cached: false });

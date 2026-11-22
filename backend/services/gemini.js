@@ -3,8 +3,9 @@ const base = () => process.env.GEMINI_API_BASE || "https://generativelanguage.go
 const key = () => process.env.GEMINI_API_KEY;
 export const aiEnabled = () => Boolean(key());
 
-async function call(path, { method = "POST", body, timeoutMs = 45000 } = {}) {
+async function call(path, { method = "POST", body, timeoutMs = 45000, signal } = {}) {
   const ctrl = new AbortController();
+  if (signal) signal.addEventListener("abort", () => ctrl.abort(), { once: true });
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${base()}/${path}`, {
@@ -33,7 +34,7 @@ export function toHttpError(err) {
   const s = err?.upstreamStatus;
   if (err?.status && err.status < 500) return { status: err.status, message: err.message };
   if (s === 429) return { status: 429, message: "The AI is busy right now. Please try again in a minute." };
-  if (s === 503) return { status: 503, message: "The AI is very busy right now (high demand at Google). Please try again in a minute." };
+  if (s === 503 || s === 504) return { status: 503, message: "The AI is very busy right now (high demand at Google). Please try again in a minute." };
   if (s === 400 || s === 401 || s === 403 || s === 404) { console.error("[AI] configuration/upstream error:", err.message); return { status: 503, message: "The AI assistant isn't available right now." }; }
   console.error("[AI] upstream failure:", err?.message);
   return { status: 502, message: "The AI service didn't respond. Please try again." };
@@ -50,7 +51,9 @@ export function pickModels(models, env = {}) {
   const lite = gen.filter((n) => /^gemini-[\d.]+-flash-lite$/.test(n)).sort(byVer);
   const loose = gen.find((n) => /flash/.test(n) && !/(lite|image|tts|live|audio|preview|exp|thinking|robotics)/.test(n));
   // Ordered fallback chain: if one model is overloaded ("high demand") the next one is tried automatically.
-  const chain = [...new Set([env.chat, ...flash.slice(0, 2), gen.includes("gemini-flash-latest") && "gemini-flash-latest", gen.includes("gemini-flash-lite-latest") && "gemini-flash-lite-latest", lite[0], loose].filter(Boolean))];
+  // Every stable flash version (newest first), because the OLDER stable ones are usually the least overloaded;
+  // then a lite model, then the "-latest" aliases (they point at the newest model, so they come last).
+  const chain = [...new Set([env.chat, ...flash.slice(0, 4), lite[0], gen.includes("gemini-flash-latest") && "gemini-flash-latest", gen.includes("gemini-flash-lite-latest") && "gemini-flash-lite-latest", loose].filter(Boolean))];
   const embeds = emb.filter((n) => /embedding/.test(n));
   const stable = embeds.filter((n) => !/(preview|exp)/.test(n)).sort(byVer); // previews are less reliable
   return { chat: chain[0] || "gemini-flash-latest", chatChain: chain.length ? chain : ["gemini-flash-latest"], embed: env.embed || stable[0] || embeds.sort(byVer)[0] || "gemini-embedding-001" };
@@ -79,45 +82,78 @@ export async function embedTexts(texts, taskType = "RETRIEVAL_DOCUMENT") {
     const batch = texts.slice(i, i + 40);
     const mk = (extra) => ({ requests: batch.map((t) => ({ model: `models/${embed}`, content: { parts: [{ text: t.slice(0, 8000) }] }, ...extra })) });
     let res;
-    try { res = await call(`models/${embed}:batchEmbedContents`, { body: mk({ taskType, outputDimensionality: dim }) }); }
-    catch (e) { if (e.upstreamStatus === 400) res = await call(`models/${embed}:batchEmbedContents`, { body: mk({}) }); else throw e; }
+    try { res = await call(`models/${embed}:batchEmbedContents`, { timeoutMs: 15000, body: mk({ taskType, outputDimensionality: dim }) }); }
+    catch (e) { if (e.upstreamStatus === 400) res = await call(`models/${embed}:batchEmbedContents`, { timeoutMs: 15000, body: mk({}) }); else throw e; }
     (res.embeddings || []).forEach((e) => out.push(normalize(e.values)));
   }
   if (out.length !== texts.length) throw new Error("Embedding count mismatch");
   return out;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RETRY = [429, 500, 503, 504];
+const health = new Map(); // model -> { until }  (skip a model for a while after it failed)
+let lastGood = null;      // the model that answered most recently starts first next time
+export const resetHealth = () => { health.clear(); lastGood = null; };
 
+function order(chain) {
+  const now = Date.now();
+  const bad = (m) => (health.get(m)?.until || 0) > now;
+  const ok = chain.filter((m) => !bad(m));
+  const first = lastGood && ok.includes(lastGood) ? [lastGood, ...ok.filter((m) => m !== lastGood)] : ok;
+  return [...first, ...chain.filter(bad)];
+}
+
+/**
+ * Google's newest models are often overloaded. Instead of waiting for each one in turn, start the next model
+ * after a short delay (or immediately when one fails) and use whichever answers first.
+ */
 export async function generate({ system, messages, temperature = 0.4, maxOutputTokens = 2048 }) {
   const { chatChain } = await resolveModels();
-  const started = Date.now();
-  let lastErr;
-  for (const model of chatChain.slice(0, 3)) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (Date.now() - started > 50000) throw lastErr || new Error("AI timed out");
-      try {
-        const res = await call(`models/${model}:generateContent`, {
-          timeoutMs: 30000,
-          body: {
-            systemInstruction: { parts: [{ text: system }] },
-            contents: messages.map((m) => ({ role: m.role === "model" ? "model" : "user", parts: [{ text: m.text }] })),
-            generationConfig: { temperature, maxOutputTokens },
-          },
+  const models = order(chatChain).slice(0, 6);
+  const hedgeMs = Number(process.env.AI_HEDGE_MS || 3000);
+  const attemptMs = Number(process.env.AI_ATTEMPT_TIMEOUT_MS || 20000);
+  const totalMs = Number(process.env.AI_TOTAL_MS || 45000);
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: messages.map((m) => ({ role: m.role === "model" ? "model" : "user", parts: [{ text: m.text }] })),
+    generationConfig: { temperature, maxOutputTokens },
+  };
+
+  return new Promise((resolve, reject) => {
+    let next = 0, running = 0, settled = false, lastErr;
+    const ctrls = [], timers = [];
+    const finish = (fn, val) => { if (settled) return; settled = true; timers.forEach(clearTimeout); ctrls.forEach((c) => c.abort()); fn(val); };
+
+    const launch = () => {
+      if (settled || next >= models.length) return false;
+      const model = models[next++];
+      running += 1;
+      const ctrl = new AbortController();
+      ctrls.push(ctrl);
+      call(`models/${model}:generateContent`, { body, timeoutMs: attemptMs, signal: ctrl.signal })
+        .then((res) => {
+          if (res.promptFeedback?.blockReason) { const e = new Error("I can't help with that request."); e.status = 422; return finish(reject, e); }
+          const text = (res.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+          if (!text) { const e = new Error("empty answer"); e.upstreamStatus = 503; throw e; } // try another model
+          lastGood = model; health.delete(model);
+          return finish(resolve, text);
+        })
+        .catch((e) => {
+          if (settled) return undefined;
+          lastErr = e; running -= 1;
+          const st = e.upstreamStatus;
+          if (st === 404) health.set(model, { until: Date.now() + 3600000 });
+          else if (st === undefined || RETRY.includes(st)) health.set(model, { until: Date.now() + 180000 });
+          else return finish(reject, e); // bad key / forbidden: no point trying others
+          console.warn(`[AI] ${model} is busy or unavailable, trying the next model`);
+          if (!launch() && running === 0) finish(reject, lastErr);
+          return undefined;
         });
-        if (res.promptFeedback?.blockReason) { const e = new Error("I can't help with that request."); e.status = 422; throw e; }
-        const text = (res.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
-        if (!text) { const e = new Error("The AI returned an empty answer. Try rephrasing."); e.status = 422; throw e; }
-        return text;
-      } catch (e) {
-        lastErr = e;
-        if (e.upstreamStatus === 404) break;                       // model not available for this key: next model
-        if (!RETRY.includes(e.upstreamStatus)) throw e;            // real errors (bad key, blocked content…) stop here
-        if (attempt === 0) await sleep(500 + Math.random() * 400); // brief pause, one retry on the same model
-      }
-    }
-    console.warn(`[AI] ${model} is busy or unavailable, trying the next model`);
-  }
-  throw lastErr;
+      return true;
+    };
+
+    launch();
+    for (let i = 1; i < models.length; i += 1) timers.push(setTimeout(launch, hedgeMs * i));
+    timers.push(setTimeout(() => { const e = new Error("AI timed out"); e.upstreamStatus = 504; finish(reject, lastErr && lastErr.upstreamStatus ? lastErr : e); }, totalMs));
+  });
 }

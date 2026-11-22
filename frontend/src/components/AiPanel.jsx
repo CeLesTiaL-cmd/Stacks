@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, Send, Sparkles, Trash2 } from "lucide-react";
+import { Download, RefreshCw, Send, Sparkles, Trash2 } from "lucide-react";
 import api, { errorMessage } from "../api/client.js";
 import { useI18n } from "../i18n/index.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -27,6 +27,7 @@ export default function AiPanel({ open, onClose, content, signedIn }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const end = useRef(null);
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy]);
@@ -34,21 +35,30 @@ export default function AiPanel({ open, onClose, content, signedIn }) {
 
   const push = (m) => setMessages((list) => [...list, m]);
 
-  const ask = async (text, mode = "chat") => {
+  const ask = async (text, mode = "chat", opts = {}) => {
     const q = text.trim();
     if (!q || busy) return;
-    push({ role: "user", text: q });
+    if (!opts.retry) push({ role: "user", text: q });
     setInput("");
     setBusy(true);
+    const slowTimer = setTimeout(() => setSlow(true), 6000);
     try {
-      const history = messages.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
+      const history = (opts.history || messages).filter((m) => !m.error && !m.degraded).map((m) => ({ role: m.role, text: m.text }));
       const { data } = mode === "summary"
-        ? await api.post("/api/ai/summary", { contentId: content._id }).then((r) => ({ data: { answer: r.data.summary, sources: [], usedFiles: true } }))
+        ? await api.post("/api/ai/summary", { contentId: content._id }).then((r) => ({ data: { answer: r.data.summary, sources: [], usedFiles: true, degraded: r.data.degraded } }))
         : await api.post("/api/ai/chat", { contentId: content._id, message: q, mode, history });
-      push({ role: "model", text: data.answer, sources: data.sources, usedFiles: data.usedFiles });
+      push({ role: "model", text: data.answer, sources: data.sources, usedFiles: data.usedFiles, degraded: !!data.degraded, again: { text: q, mode } });
     } catch (err) {
-      push({ role: "model", text: errorMessage(err, t), error: true });
-    } finally { setBusy(false); }
+      push({ role: "model", text: errorMessage(err, t), error: true, again: { text: q, mode } });
+    } finally { clearTimeout(slowTimer); setSlow(false); setBusy(false); }
+  };
+
+  // Re-ask the same question without duplicating it in the chat.
+  const again = (i) => {
+    const a = messages[i].again;
+    const base = messages.slice(0, Math.max(0, i - 1));
+    setMessages(messages.slice(0, i));
+    ask(a.text, a.mode, { retry: true, history: base });
   };
 
   const downloadFile = async (f, i) => {
@@ -90,7 +100,11 @@ export default function AiPanel({ open, onClose, content, signedIn }) {
         {messages.map((m, i) => (
           <div key={i} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
             <div className={cn("max-w-[92%] min-w-0 rounded-2xl px-4 py-2.5 text-sm", m.role === "user" ? "bg-accent text-accent-ink" : m.error ? "border border-danger/30 bg-danger/10" : "border border-line bg-raised")}>
+              {m.degraded && <p className="mb-2 rounded-lg bg-warn/10 px-3 py-2 text-xs text-ink">{t("ai.basicMode")}</p>}
               {m.role === "user" ? <p className="whitespace-pre-wrap break-words">{m.text}</p> : m.error ? <p>{m.text}</p> : <Markdown text={m.text} />}
+              {(m.error || m.degraded) && m.again && (
+                <button onClick={() => again(i)} disabled={busy} className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:text-accent-text disabled:opacity-50"><RefreshCw className="size-3.5" />{t("ai.retry")}</button>
+              )}
               {m.sources?.length > 0 && (
                 <details className="mt-2 text-xs text-muted">
                   <summary className="cursor-pointer">{t("ai.sources")} ({m.sources.length})</summary>
@@ -101,7 +115,7 @@ export default function AiPanel({ open, onClose, content, signedIn }) {
             </div>
           </div>
         ))}
-        {busy && <div className="flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" />{t("ai.thinking")}</div>}
+        {busy && <div className="flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" />{slow ? t("ai.slow") : t("ai.thinking")}</div>}
         <div ref={end} />
         {messages.length > 0 && <button onClick={() => setMessages([])} className="mx-auto inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink"><Trash2 className="size-3.5" />{t("ai.clear")}</button>}
         <Alert tone="info" className="text-xs">{t("ai.disclaimer")}</Alert>

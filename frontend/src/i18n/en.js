@@ -147,4 +147,7 @@ export default {
   "res.cat.bd": "Bangladesh",
   "res.cat.tools": "Writing & tools",
   "view.legacy": "This file was uploaded before in-page previews existed, so it can't be previewed yet. Download it now; an admin can run the one-time file fix to enable previews.",
+  "ai.basicMode": "The AI is very busy right now, so this is a basic answer taken straight from the file's own text.",
+  "ai.retry": "Try AI again",
+  "ai.slow": "Still working… Google's AI is busy, this can take a little longer.",
 };
