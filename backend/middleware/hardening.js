@@ -77,3 +77,17 @@ export function errorHandler(maxMb = 50) {
     return res.status(500).json({ error: "Something went wrong on the server" });
   };
 }
+
+/** Adds "Server-Timing: app;dur=…" so you can tell server time from network time in DevTools. */
+export function serverTiming(req, res, next) {
+  const start = process.hrtime.bigint();
+  const writeHead = res.writeHead;
+  res.writeHead = function patched(...args) {
+    if (!res.headersSent) {
+      res.setHeader("Server-Timing", `app;dur=${Number((process.hrtime.bigint() - start) / 1000000n)}`);
+      res.setHeader("Timing-Allow-Origin", "*");
+    }
+    return writeHead.apply(this, args);
+  };
+  next();
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Building2, Globe, Lock, Search, ShieldCheck, Upload as UploadIcon, Trophy } from "lucide-react";
-import api, { cachedGet } from "../api/client.js";
+import { cachedGet, peek, swrGet } from "../api/client.js";
 import { useI18n } from "../i18n/index.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { TONE, TYPE_ICON, TYPE_TONE } from "../lib/fileTypes.js";
@@ -34,8 +34,12 @@ export default function Home() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [ph, setPh] = useState(0);
-  const [data, setData] = useState({ stats: null, featured: [], trending: [], recent: [], authors: [] });
-  const [loading, setLoading] = useState(true);
+  const RECENT = { sort: "recent", limit: 8 };
+  const [data, setData] = useState(() => ({
+    stats: peek("/api/stats") || null, featured: peek("/api/stats/featured") || [], trending: peek("/api/content/leaderboard", { limit: 4 }) || [],
+    recent: peek("/api/content", RECENT)?.items || [], authors: peek("/api/users/leaderboard", { limit: 5 }) || [],
+  }));
+  const [loading, setLoading] = useState(() => !peek("/api/content", RECENT));
 
   useEffect(() => {
     let alive = true;
@@ -43,11 +47,11 @@ export default function Home() {
       cachedGet("/api/stats", { ttl: 120000 }),
       cachedGet("/api/stats/featured", { ttl: 120000 }),
       cachedGet("/api/content/leaderboard", { params: { limit: 4 }, ttl: 120000 }),
-      api.get("/api/content", { params: { sort: "recent", limit: 8 } }),
+      swrGet("/api/content", { params: RECENT, ttl: 20000 }),
       cachedGet("/api/users/leaderboard", { params: { limit: 5 }, ttl: 120000 }),
     ]).then(([s, f, tr, r, a]) => {
       if (!alive) return;
-      setData({ stats: s.value || null, featured: f.value || [], trending: tr.value || [], recent: r.value?.data?.items || [], authors: a.value || [] });
+      setData({ stats: s.value || null, featured: f.value || [], trending: tr.value || [], recent: r.value?.items || [], authors: a.value || [] });
       setLoading(false);
     });
     return () => { alive = false; };

@@ -20,11 +20,7 @@ export function createCommentsPlusRouter(deps = {}) {
   const router = express.Router();
   const verified = (req) => Boolean(req.firebaseToken?.email_verified);
 
-  // Replaces the old list route: same data, plus upvotes and masked staff identities.
-  router.get("/content/:contentId", D.optionalAuth, async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.contentId)) return res.status(400).json({ error: "Invalid id" });
-    const content = await D.Content.findById(req.params.contentId).select("status visibility uploader institutionDomain authorizedEmails");
-    if (!content || !D.canViewContent(content, req.user, verified(req))) return res.status(404).json({ error: "Not found" });
+  async function listFor(content, req, res) {
     const comments = await D.Comment.find({ content: content._id }).sort({ isPinned: -1, createdAt: 1 }).populate("author", "name avatarUrl role").lean();
     const ids = comments.map((c) => c._id);
     const [counts, mine] = await Promise.all([
@@ -33,7 +29,23 @@ export function createCommentsPlusRouter(deps = {}) {
     ]);
     const countMap = new Map(counts.map((c) => [String(c._id), c.n]));
     const mineSet = new Set(mine.map((m) => String(m.comment)));
-    res.json(comments.map((c) => ({ ...c, author: maskAuthor(c.author), upvotes: countMap.get(String(c._id)) || 0, viewerUpvoted: mineSet.has(String(c._id)) })));
+    return res.json(comments.map((c) => ({ ...c, author: maskAuthor(c.author), upvotes: countMap.get(String(c._id)) || 0, viewerUpvoted: mineSet.has(String(c._id)) })));
+  }
+  const FIELDS = "status visibility uploader institutionDomain authorizedEmails";
+
+  // Replaces the old list route: same data, plus upvotes and masked staff identities.
+  router.get("/content/:contentId", D.optionalAuth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.contentId)) return res.status(400).json({ error: "Invalid id" });
+    const content = await D.Content.findById(req.params.contentId).select(FIELDS);
+    if (!content || !D.canViewContent(content, req.user, verified(req))) return res.status(404).json({ error: "Not found" });
+    return listFor(content, req, res);
+  });
+
+  // Same list, addressed by the work's slug, so the browser needn't wait for the work to load first.
+  router.get("/by-slug/:slug", D.optionalAuth, async (req, res) => {
+    const content = await D.Content.findOne({ slug: String(req.params.slug) }).select(FIELDS);
+    if (!content || !D.canViewContent(content, req.user, verified(req))) return res.status(404).json({ error: "Not found" });
+    return listFor(content, req, res);
   });
 
   router.post("/:id/upvote", D.requireAuth, async (req, res) => {

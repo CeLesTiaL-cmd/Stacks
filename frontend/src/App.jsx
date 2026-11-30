@@ -1,9 +1,10 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import Navbar from "./components/Navbar.jsx";
 import Footer from "./components/Footer.jsx";
 import SmoothScroll from "./components/SmoothScroll.jsx";
+import Intro from "./components/Intro.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import ServerWakeBanner from "./components/ServerWakeBanner.jsx";
 import { ProtectedRoute, ModeratorRoute } from "./components/ProtectedRoute.jsx";
@@ -26,8 +27,15 @@ const NotFound = lazy(() => import("./pages/NotFound.jsx"));
 export default function App() {
   const { pathname } = useLocation();
   const { t } = useI18n();
+  useEffect(() => {
+    const run = () => { import("./pages/Discover.jsx"); import("./pages/ContentDetail.jsx"); import("./pages/Leaderboard.jsx"); };
+    let idle;
+    const wait = setTimeout(() => { idle = "requestIdleCallback" in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1000); }, 5000);
+    return () => { clearTimeout(wait); if (idle) ("cancelIdleCallback" in window ? window.cancelIdleCallback(idle) : clearTimeout(idle)); };
+  }, []);
   return (
     <div className="flex min-h-[100dvh] flex-col overflow-x-clip">
+      <Intro />
       <SmoothScroll />
       <a href="#main" className="sr-only z-[200] rounded-full bg-accent px-4 py-2 text-accent-ink focus:not-sr-only focus:absolute focus:start-4 focus:top-4">{t("common.skip")}</a>
       <Navbar />

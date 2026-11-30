@@ -150,4 +150,5 @@ export default {
   "ai.basicMode": "The AI is very busy right now, so this is a basic answer taken straight from the file's own text.",
   "ai.retry": "Try AI again",
   "ai.slow": "Still working… Google's AI is busy, this can take a little longer.",
+  "intro.skip": "Skip",
 };

@@ -18,7 +18,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => onAuthStateChanged(auth, async (user) => {
     setFirebaseUser(user);
-    if (user) await refreshProfile(); else setProfile(null);
+    if (user) refreshProfile(); else setProfile(null); // profile loads in the background; pages don't wait for it
     setLoading(false);
   }), [refreshProfile]);
 

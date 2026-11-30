@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Bookmark, Clock, Download, ExternalLink, Eye, Link2, MessageSquare, Pin, Reply, Share2, Sparkles, Star, ThumbsUp, Trash2, TriangleAlert } from "lucide-react";
-import api, { cachedGet, errorMessage } from "../api/client.js";
+import api, { cachedGet, errorMessage, peek, swrGet } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../i18n/index.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -108,15 +108,17 @@ export default function ContentDetail() {
 
   useEffect(() => {
     let alive = true;
-    setStatus("loading");
-    api.get(`/api/content/${slug}`).then((r) => { if (alive) { setData(r.data); setStatus("ok"); } }).catch((e) => alive && setStatus(e.response?.status === 404 ? "missing" : "error"));
+    const cached = peek(`/api/content/${slug}`);
+    if (cached) { setData(cached); setStatus("ok"); } else { setData(null); setComments([]); setStatus("loading"); }
+    // the work and its comments are requested at the same time (not one after the other)
+    swrGet(`/api/content/${slug}`, { ttl: 0, onData: (d) => { if (alive) { setData(d); setStatus("ok"); } } })
+      .catch((e) => { if (alive && !cached) setStatus(e.response?.status === 404 ? "missing" : "error"); });
+    swrGet(`/api/comments/by-slug/${encodeURIComponent(slug)}`, { ttl: 15000, onData: (d) => alive && setComments(d) }).catch(() => {});
     return () => { alive = false; };
   }, [slug]);
   useEffect(() => { cachedGet("/api/ai/status", { ttl: 300000 }).then((r) => setAiEnabled(!!r.enabled)).catch(() => {}); }, []);
 
-  const contentId = data?.content?._id;
-  const loadComments = useCallback(() => { if (contentId) api.get(`/api/comments/content/${contentId}`).then((r) => setComments(r.data)).catch(() => {}); }, [contentId]);
-  useEffect(loadComments, [loadComments]);
+  const loadComments = useCallback(() => { swrGet(`/api/comments/by-slug/${encodeURIComponent(slug)}`, { ttl: 0, onData: setComments }).catch(() => {}); }, [slug]);
 
   const tree = useMemo(() => {
     const ids = new Set(comments.map((c) => c._id));

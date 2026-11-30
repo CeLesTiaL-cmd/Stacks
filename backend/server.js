@@ -7,7 +7,9 @@ import mongoose from "mongoose";
 
 import { connectDB } from "./config/db.js";
 import { initFirebaseAdmin } from "./config/firebaseAdmin.js";
-import { cacheFor, errorHandler, gzipJson, installAsyncErrorForwarding, sanitizeInput } from "./middleware/hardening.js";
+import { cacheFor, errorHandler, gzipJson, installAsyncErrorForwarding, sanitizeInput, serverTiming } from "./middleware/hardening.js";
+import { microCache, invalidateOnWrite } from "./middleware/microCache.js";
+import { ensureIndexes } from "./config/indexes.js";
 
 import usersRoutes from "./routes/users.js";
 import contentRoutes from "./routes/content.js";
@@ -29,6 +31,7 @@ const MAX_MB = Number(process.env.MAX_FILE_SIZE_MB || 50);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({ origin: (origin, cb) => cb(null, !origin || allowed.includes(origin)), credentials: true }));
+app.use(serverTiming);
 app.use(gzipJson);
 app.use(express.json({ limit: "2mb" }));
 app.use(sanitizeInput);
@@ -42,6 +45,10 @@ app.post(["/api/content", "/api/comments/content/:contentId", "/api/ai/chat", "/
 
 // Public, identical-for-everyone responses can be cached briefly.
 app.get(["/api/content/filters", "/api/content/leaderboard", "/api/users/leaderboard"], cacheFor(60));
+
+// Fast path for the pages everyone opens first (cached 30 s, emptied automatically after any write).
+app.use(invalidateOnWrite);
+app.get(["/api/content", "/api/content/filters", "/api/content/leaderboard", "/api/users/leaderboard", "/api/stats", "/api/stats/featured"], microCache(30000));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: mongoose.connection.readyState === 1, time: new Date().toISOString() }));
 
@@ -63,6 +70,7 @@ const PORT = process.env.PORT || 5000;
 async function start() {
   initFirebaseAdmin();
   await connectDB();
+  ensureIndexes(); // don't block start-up
   app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
 }
 start().catch((err) => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import api, { cachedGet } from "../api/client.js";
+import { cachedGet, peek, swrGet } from "../api/client.js";
 import { useI18n } from "../i18n/index.jsx";
 import ContentCard from "../components/ContentCard.jsx";
 import FilterPanel, { FILTER_KEYS } from "../components/FilterPanel.jsx";
@@ -37,9 +37,10 @@ export default function Discover() {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
-    setState((s) => ({ ...s, loading: true, error: false }));
-    api.get("/api/content", { params: { ...filters, limit: 12 }, signal: ctrl.signal })
-      .then(({ data }) => setState({ items: data.items, total: data.total, pages: data.pages, loading: false, error: false }))
+    const params = { ...filters, limit: 12 };
+    const show = (d) => setState({ items: d.items, total: d.total, pages: d.pages, loading: false, error: false });
+    if (!peek("/api/content", params)) setState((s) => ({ ...s, loading: true, error: false }));
+    swrGet("/api/content", { params, ttl: 20000, signal: ctrl.signal, onData: show })
       .catch((err) => { if (err.code !== "ERR_CANCELED") setState((s) => ({ ...s, loading: false, error: true })); });
     return () => ctrl.abort();
   }, [filters]);

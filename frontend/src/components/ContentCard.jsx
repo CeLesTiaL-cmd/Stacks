@@ -5,6 +5,7 @@ import { cn } from "../lib/cn.js";
 import { optimizedImage } from "../lib/cloud.js";
 import { TONE, TYPE_ICON, TYPE_TONE } from "../lib/fileTypes.js";
 import { Badge } from "./ui/feedback.jsx";
+import { prefetchWork } from "../lib/prefetch.js";
 
 export default function ContentCard({ item }) {
   const { t, n } = useI18n();
@@ -13,7 +14,7 @@ export default function ContentCard({ item }) {
   const Icon = TYPE_ICON[item.type] || TYPE_ICON.other;
   const where = [item.university || item.uploader?.university || t("common.independent"), item.year].filter(Boolean).join(" · ");
   return (
-    <Link to={`/content/${item.slug}`} className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-raised transition duration-300 hover:-translate-y-0.5 hover:border-ink/30 hover:shadow-lift">
+    <Link to={`/content/${item.slug}`} onPointerEnter={() => prefetchWork(item.slug)} onFocus={() => prefetchWork(item.slug)} onTouchStart={() => prefetchWork(item.slug)} className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-raised transition duration-300 hover:-translate-y-0.5 hover:border-ink/30 hover:shadow-lift">
       <div className={cn("relative aspect-[16/9] overflow-hidden", tone.bg)}>
         {item.thumbnailUrl ? (
           <img src={optimizedImage(item.thumbnailUrl, 640)} alt="" loading="lazy" decoding="async" className="size-full object-cover transition duration-500 group-hover:scale-[1.04]" />
