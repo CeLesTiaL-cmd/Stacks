@@ -19,6 +19,9 @@ import adminExtraRoutes from "./routes/adminExtra.js";
 import statsRoutes from "./routes/stats.js";
 import commentsPlusRoutes from "./routes/commentsPlus.js";
 import aiRoutes from "./routes/ai.js";
+import socialRoutes from "./routes/social.js";
+import { afterJson } from "./middleware/afterJson.js";
+import { notifier } from "./services/notifier.js";
 import { verifiedGate } from "./middleware/verifiedGate.js";
 
 await installAsyncErrorForwarding();
@@ -52,6 +55,12 @@ app.get(["/api/content", "/api/content/filters", "/api/content/leaderboard", "/a
 
 app.get("/api/health", (req, res) => res.json({ ok: true, db: mongoose.connection.readyState === 1, time: new Date().toISOString() }));
 
+// Notifications are sent by watching these routes (their own code is not changed).
+app.post("/api/comments/content/:contentId", afterJson((req, body) => notifier.onComment(req, body)));
+app.patch("/api/admin/content/:id/approve", afterJson((req) => notifier.onModeration(req, "approve")));
+app.patch("/api/admin/content/:id/reject", afterJson((req) => notifier.onModeration(req, "reject")));
+
+app.use("/api", socialRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/content", contentRoutes);

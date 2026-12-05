@@ -6,6 +6,7 @@ import { useI18n } from "../i18n/index.jsx";
 import ContentCard from "../components/ContentCard.jsx";
 import Avatar from "../components/ui/Avatar.jsx";
 import { Badge, EmptyState, PageSkeleton } from "../components/ui/feedback.jsx";
+import FollowButton from "../components/FollowButton.jsx";
 
 export default function Profile() {
   const { id } = useParams();
@@ -26,7 +27,8 @@ export default function Profile() {
       <div className="container-x -mt-12 pb-16 sm:-mt-16">
         <Avatar src={profile.avatarUrl} name={profile.name} size={104} className="border-4 border-canvas" />
         <div className="mt-4 flex flex-wrap items-center gap-2"><h1 className="font-display text-3xl font-bold tracking-display sm:text-4xl">{profile.name}</h1>{profile.isInstitutionalVerified && <Badge tone="accent" icon={BadgeCheck}>{profile.institution}</Badge>}</div>
-        <p className="mt-1 text-muted">{[profile.degree, profile.department, profile.university].filter(Boolean).join(" · ")}</p>
+        <div className="mt-3"><FollowButton userId={profile._id} /></div>
+        <p className="mt-3 text-muted">{[profile.degree, profile.department, profile.university].filter(Boolean).join(" · ")}</p>
         {profile.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words">{profile.bio}</p>}
         {links.length > 0 && <div className="mt-4 flex flex-wrap gap-4 text-sm">{links.map(([label, href]) => <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-text hover:underline">{label === "website" ? t("profile.website") : label}<ExternalLink className="size-3.5" /></a>)}</div>}
         {stats && <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">{stats.map(([label, value]) => <div key={label} className="rounded-2xl border border-line bg-raised px-4 py-3"><dd className="font-display text-2xl font-bold tabular-nums">{n(value ?? 0)}</dd><dt className="text-xs text-muted">{label}</dt></div>)}</dl>}

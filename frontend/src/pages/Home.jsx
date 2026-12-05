@@ -40,6 +40,8 @@ export default function Home() {
     recent: peek("/api/content", RECENT)?.items || [], authors: peek("/api/users/leaderboard", { limit: 5 }) || [],
   }));
   const [loading, setLoading] = useState(() => !peek("/api/content", RECENT));
+  const [feed, setFeed] = useState([]);
+  useEffect(() => { if (firebaseUser) cachedGet("/api/feed", { params: { limit: 4 }, ttl: 30000 }).then((r) => setFeed(r.items || [])).catch(() => {}); else setFeed([]); }, [firebaseUser]);
 
   useEffect(() => {
     let alive = true;
@@ -94,6 +96,10 @@ export default function Home() {
         </div>
         <ShelfIllustration />
       </section>
+
+      {feed.length > 0 && (
+        <section className="pt-14"><div className="container-x"><SectionHead eyebrow={t("feed.eyebrow")} title={t("feed.title")} /><Grid items={feed} loading={false} empty={null} /></div></section>
+      )}
 
       <section className="section"><div className="container-x">
         <SectionHead eyebrow={t("how.eyebrow")} title={t("how.title")} />

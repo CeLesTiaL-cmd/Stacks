@@ -13,6 +13,7 @@ import Avatar from "./ui/Avatar.jsx";
 import Popover, { menuItem } from "./ui/Popover.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 
 const linkCls = ({ isActive }) => cn("rounded-full px-3.5 py-2 text-sm font-medium transition", isActive ? "bg-surface text-ink" : "text-muted hover:text-ink");
 const drawerLink = "rounded-xl px-3 py-3 font-display text-xl font-semibold tracking-display text-ink/80 transition hover:bg-surface";
@@ -62,6 +63,7 @@ export default function Navbar() {
         {searchForm("relative hidden w-56 transition-[width] duration-300 focus-within:w-72 lg:block")}
         <div className="hidden items-center gap-1 md:flex"><LanguageSwitcher /><ThemeToggle /></div>
 
+        {firebaseUser && <div className="hidden md:block"><NotificationBell /></div>}
         {firebaseUser ? (
           <div className="hidden md:block">
             <Popover trigger={(p) => (
@@ -81,6 +83,7 @@ export default function Navbar() {
         )}
 
         <div className="flex items-center gap-1 md:hidden">
+          <NotificationBell mobile />
           <ThemeToggle />
           <button type="button" onClick={() => setOpen(true)} className="inline-flex size-10 items-center justify-center rounded-full text-ink transition hover:bg-surface" aria-label={t("nav.menu")} aria-expanded={open}><Menu className="size-6" /></button>
         </div>

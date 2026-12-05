@@ -5,6 +5,7 @@ import Comment from "../models/Comment.js";
 import CommentVote from "../models/CommentVote.js";
 import { requireAuth, optionalAuth } from "../middleware/auth.js";
 import { canViewContent } from "../middleware/contentAccess.js";
+import { notifier } from "../services/notifier.js";
 
 /** Staff never appear under their personal name in discussions. */
 export function maskAuthor(author) {
@@ -16,7 +17,7 @@ export function maskAuthor(author) {
 }
 
 export function createCommentsPlusRouter(deps = {}) {
-  const D = { Content, Comment, CommentVote, requireAuth, optionalAuth, canViewContent, ...deps };
+  const D = { Content, Comment, CommentVote, requireAuth, optionalAuth, canViewContent, notify: notifier.push, ...deps };
   const router = express.Router();
   const verified = (req) => Boolean(req.firebaseToken?.email_verified);
 
@@ -52,12 +53,15 @@ export function createCommentsPlusRouter(deps = {}) {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
     const comment = await D.Comment.findById(req.params.id).select("author content");
     if (!comment) return res.status(404).json({ error: "Not found" });
-    const content = await D.Content.findById(comment.content).select("status visibility uploader institutionDomain authorizedEmails");
+    const content = await D.Content.findById(comment.content).select(`${FIELDS} title slug`);
     if (!content || !D.canViewContent(content, req.user, verified(req))) return res.status(404).json({ error: "Not found" });
     if (String(comment.author) === String(req.user._id)) return res.status(400).json({ error: "You can't upvote your own comment." });
     const existing = await D.CommentVote.findOne({ comment: comment._id, user: req.user._id });
     if (existing) await existing.deleteOne();
-    else { try { await D.CommentVote.create({ comment: comment._id, user: req.user._id }); } catch (e) { if (e.code !== 11000) throw e; } }
+    else {
+      try { await D.CommentVote.create({ comment: comment._id, user: req.user._id }); } catch (e) { if (e.code !== 11000) throw e; }
+      D.notify({ to: comment.author, type: "upvote", actor: req.user, content, commentId: comment._id }).catch(() => {});
+    }
     res.json({ upvoted: !existing, count: await D.CommentVote.countDocuments({ comment: comment._id }) });
   });
 
