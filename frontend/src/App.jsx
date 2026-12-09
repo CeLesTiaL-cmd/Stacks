@@ -18,6 +18,7 @@ const Upload = lazy(() => import("./pages/Upload.jsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
 const Profile = lazy(() => import("./pages/Profile.jsx"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard.jsx"));
+const Messages = lazy(() => import("./pages/Messages.jsx"));
 const Notifications = lazy(() => import("./pages/Notifications.jsx"));
 const Resources = lazy(() => import("./pages/Resources.jsx"));
 const Admin = lazy(() => import("./pages/Admin.jsx"));
@@ -55,6 +56,8 @@ export default function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/upload" element={<ProtectedRoute><Upload /></ProtectedRoute>} />
+                <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+                <Route path="/messages/:userId" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
                 <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
                 <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/admin" element={<ModeratorRoute><Admin /></ModeratorRoute>} />

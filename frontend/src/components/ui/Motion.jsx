@@ -37,3 +37,16 @@ export function Magnetic({ children, strength = 0.25, className }) {
     </motion.div>
   );
 }
+
+/** Headings that sharpen into focus as they scroll into view (the "blur-in" from the reference video). */
+export function BlurIn({ as: Tag = "h2", children, className, delay = 0 }) {
+  const reduce = useReducedMotion();
+  const M = motion[Tag] || motion.h2;
+  if (reduce) return <Tag className={className}>{children}</Tag>;
+  return (
+    <M className={className} initial={{ opacity: 0, filter: "blur(12px)", y: 18 }} whileInView={{ opacity: 1, filter: "blur(0px)", y: 0 }}
+      viewport={{ once: true, margin: "0px 0px -80px 0px" }} transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}>
+      {children}
+    </M>
+  );
+}

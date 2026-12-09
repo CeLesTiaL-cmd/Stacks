@@ -14,11 +14,12 @@ export function createSocialRouter(deps = {}) {
 
   router.get("/users/:id/follow-status", D.optionalAuth, async (req, res) => {
     if (!okId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
-    const [followers, following, mine] = await Promise.all([
+    const [followers, following, mine, theirs] = await Promise.all([
       D.UserFollow.countDocuments({ following: req.params.id }), D.UserFollow.countDocuments({ follower: req.params.id }),
       req.user ? D.UserFollow.findOne({ follower: req.user._id, following: req.params.id }) : null,
+      req.user ? D.UserFollow.findOne({ follower: req.params.id, following: req.user._id }) : null,
     ]);
-    res.json({ followers, following, isFollowing: Boolean(mine) });
+    res.json({ followers, following, isFollowing: Boolean(mine), mutual: Boolean(mine && theirs) });
   });
 
   router.post("/users/:id/follow", D.requireAuth, async (req, res) => {

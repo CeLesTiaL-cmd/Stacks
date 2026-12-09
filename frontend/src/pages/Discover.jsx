@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { cachedGet, peek, swrGet } from "../api/client.js";
 import { useI18n } from "../i18n/index.jsx";
 import ContentCard from "../components/ContentCard.jsx";
@@ -18,7 +18,10 @@ export default function Discover() {
   const filters = useMemo(() => Object.fromEntries(params.entries()), [params]);
   const [q, setQ] = useState(filters.q || "");
   const [options, setOptions] = useState({});
-  const [state, setState] = useState({ items: [], total: 0, pages: 1, loading: true, error: false });
+  const [state, setState] = useState({ items: [], total: 0, pages: 1, loading: true, error: false, mode: null });
+  const [ai, setAi] = useState(() => { const s = peek("/api/ai/status"); return s ? !!s.enabled : null; });
+  useEffect(() => { if (ai === null) cachedGet("/api/ai/status", { ttl: 300000 }).then((r) => setAi(!!r.enabled)).catch(() => setAi(false)); }, [ai]);
+  const smart = ai === true && filters.smart !== "0" && !!filters.q;
   const [sheet, setSheet] = useState(false);
   const abort = useRef(null);
 
@@ -37,13 +40,16 @@ export default function Discover() {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
+    if (filters.q && ai === null) return () => ctrl.abort(); // wait until we know whether smart search is available
+    const url = smart ? "/api/search/semantic" : "/api/content";
     const params = { ...filters, limit: 12 };
-    const show = (d) => setState({ items: d.items, total: d.total, pages: d.pages, loading: false, error: false });
-    if (!peek("/api/content", params)) setState((s) => ({ ...s, loading: true, error: false }));
-    swrGet("/api/content", { params, ttl: 20000, signal: ctrl.signal, onData: show })
+    delete params.smart;
+    const show = (d) => setState({ items: d.items, total: d.total, pages: d.pages, loading: false, error: false, mode: smart ? d.mode : null });
+    if (!peek(url, params)) setState((s) => ({ ...s, loading: true, error: false }));
+    swrGet(url, { params, ttl: 20000, signal: ctrl.signal, onData: show })
       .catch((err) => { if (err.code !== "ERR_CANCELED") setState((s) => ({ ...s, loading: false, error: true })); });
     return () => ctrl.abort();
-  }, [filters]);
+  }, [filters, ai]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const page = Number(filters.page) || 1;
   const active = FILTER_KEYS.filter((k) => filters[k]);
@@ -67,6 +73,16 @@ export default function Discover() {
           <Button variant="secondary" className="lg:hidden" onClick={() => setSheet(true)} iconStart={<SlidersHorizontal className="size-4" />}>{t("filter.title")}{active.length ? ` (${active.length})` : ""}</Button>
         </div>
       </div>
+
+      {ai && filters.q && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button onClick={() => update({ ...filters, smart: smart ? "0" : undefined, page: undefined })} aria-pressed={smart}
+            className={cn("inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition", smart ? "border-accent bg-accent-tint text-accent-text" : "border-line bg-raised text-muted hover:text-ink")}>
+            <Sparkles className="size-4" />{t("smart.toggle")}
+          </button>
+          <span className="text-xs text-muted">{smart ? (state.mode === "keyword" ? t("smart.keyword") : t("smart.hint")) : t("smart.off")}</span>
+        </div>
+      )}
 
       {active.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2">

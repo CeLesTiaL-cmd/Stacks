@@ -5,7 +5,7 @@ const { Schema } = mongoose;
 const S = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    type: { type: String, enum: ["comment", "reply", "upvote", "approved", "rejected", "follow", "new_work"], required: true },
+    type: { type: String, enum: ["comment", "reply", "upvote", "approved", "rejected", "follow", "new_work", "appreciation", "message"], required: true },
     actorName: { type: String, default: "" },
     actorId: { type: Schema.Types.ObjectId },
     actorAvatar: { type: String, default: "" },

@@ -11,3 +11,14 @@ export function GoogleIcon({ className = "size-5" }) {
     </svg>
   );
 }
+
+// Simple, original glyphs for profile link buttons (kept lightweight; not exact brand artwork).
+export function FacebookIcon({ className = "size-5" }) {
+  return <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden><path d="M13.5 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.5-1.5h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z" /></svg>;
+}
+export function LinkedInIcon({ className = "size-5" }) {
+  return <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden><path d="M5.2 9.3h3V19h-3zM6.7 4.8a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5zM10.5 9.3h2.9v1.3h.04c.4-.8 1.4-1.6 2.9-1.6 3.1 0 3.7 2 3.7 4.7V19h-3v-4.7c0-1.1 0-2.6-1.6-2.6s-1.8 1.2-1.8 2.5V19h-3z" /></svg>;
+}
+export function CodeforcesIcon({ className = "size-5" }) {
+  return <svg viewBox="0 0 24 24" className={className} aria-hidden><rect x="3" y="10" width="4.5" height="10" rx="1" fill="#F59E0B" /><rect x="9.75" y="4" width="4.5" height="16" rx="1" fill="#2563EB" /><rect x="16.5" y="12" width="4.5" height="8" rx="1" fill="#DC2626" /></svg>;
+}

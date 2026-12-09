@@ -20,6 +20,7 @@ export function createNotifier(deps = {}) {
       content: content?._id, contentTitle: content?.title || "", contentSlug: content?.slug || "",
     };
     if (type === "upvote" && (await D.Notification.findOne({ user: to, type, comment: commentId, actorId: doc.actorId }))) return;
+    if (type === "message" && (await D.Notification.findOne({ user: to, type, actorId: doc.actorId, readAt: null }))) return; // one per unread chat
     await D.Notification.create(doc);
   }
 

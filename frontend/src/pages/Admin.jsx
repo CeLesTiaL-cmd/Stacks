@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BadgeCheck, Ban, Check, ExternalLink, FileWarning, Search, Sparkles, Trash2, X } from "lucide-react";
+import { BadgeCheck, Ban, Check, ExternalLink, FileWarning, Heart, RefreshCw, Search, Sparkles, Star, Trash2, X } from "lucide-react";
 import api, { errorMessage } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../i18n/index.jsx";
@@ -230,20 +230,58 @@ function Comments() {
   );
 }
 
+function Appreciations({ onChanged }) {
+  const { t, locale, d } = useI18n();
+  const toast = useToast();
+  const [status, setStatus] = useState("pending");
+  const [items, setItems] = useState(null);
+  const load = useCallback(() => { api.get("/api/admin/appreciations", { params: { status } }).then((r) => setItems(r.data)).catch(() => setItems([])); }, [status]);
+  useEffect(() => { setItems(null); load(); }, [load]);
+  const act = async (fn) => { try { await fn(); load(); onChanged?.(); } catch (e) { toast.error(errorMessage(e, t)); } };
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap gap-2">{["pending", "approved", "rejected"].map((s) => <button key={s} onClick={() => setStatus(s)} aria-pressed={status === s} className={cn("rounded-full border px-3.5 py-1.5 text-sm transition", status === s ? "border-accent bg-accent-tint text-accent-text" : "border-line bg-raised text-muted hover:text-ink")}>{t(`status.${s}`)}</button>)}</div>
+      {items === null ? <Skeleton className="h-32" /> : items.length === 0 ? <EmptyState icon={Heart} title={t("adm.apprEmpty")} /> : (
+        <ul className="space-y-3">{items.map((a) => (
+          <li key={a._id} className="rounded-2xl border border-line bg-raised p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0"><p className="font-medium">{a.name} <span className="text-xs font-normal text-muted">· {a.roleLabel}</span></p><p className="mt-0.5 flex items-center gap-1 text-xs text-muted">{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={cn("size-3.5", i <= a.rating ? "fill-amber-400 text-amber-400" : "text-line")} />)}<span className="ms-1">{d(a.createdAt)}</span></p></div>
+              <Badge tone={STATUS_TONE[a.status]}>{t(`status.${a.status}`)}</Badge>
+            </div>
+            <p className="mt-2 whitespace-pre-line break-words text-sm text-ink/90">“{a.message}”</p>
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+              {a.status !== "approved" && <Button size="sm" onClick={() => act(() => api.patch(`/api/admin/appreciations/${a._id}`, { status: "approved" }))} iconStart={<Check className="size-3.5" />}>{t("adm.approve")}</Button>}
+              {a.status !== "rejected" && <Button size="sm" variant="secondary" onClick={() => act(() => api.patch(`/api/admin/appreciations/${a._id}`, { status: "rejected" }))} iconStart={<X className="size-3.5" />}>{t("adm.reject")}</Button>}
+              <Button size="sm" variant="outlineDanger" className="ms-auto" onClick={() => act(() => api.delete(`/api/admin/appreciations/${a._id}`))} iconStart={<Trash2 className="size-3.5" />}>{t("common.delete")}</Button>
+            </div>
+          </li>))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 export default function Admin() {
   const { t } = useI18n();
+  const toast = useToast();
   const [tab, setTab] = useState("overview");
   const [pending, setPending] = useState(0);
+  const [apprPending, setApprPending] = useState(0);
+  const [reindexing, setReindexing] = useState(false);
+  const refreshAppr = useCallback(() => api.get("/api/admin/appreciations", { params: { status: "pending" } }).then((r) => setApprPending(r.data.length)).catch(() => {}), []);
+  useEffect(() => { refreshAppr(); }, [refreshAppr, tab]);
+  const reindex = async () => { setReindexing(true); try { const { data } = await api.post("/api/search/reindex"); toast.success(t("adm.reindexed", { count: data.indexed })); } catch (e) { toast.error(errorMessage(e, t)); } finally { setReindexing(false); } };
   const refresh = useCallback(() => api.get("/api/admin/stats").then((r) => setPending(r.data.pendingCount)).catch(() => {}), []);
   useEffect(() => { refresh(); }, [refresh, tab]);
-  const tabs = [{ id: "overview", label: t("adm.overview") }, { id: "queue", label: t("adm.queue"), badge: pending }, { id: "content", label: t("adm.content") }, { id: "users", label: t("adm.users") }, { id: "comments", label: t("adm.comments") }];
+  const tabs = [{ id: "overview", label: t("adm.overview") }, { id: "queue", label: t("adm.queue"), badge: pending }, { id: "content", label: t("adm.content") }, { id: "users", label: t("adm.users") }, { id: "comments", label: t("adm.comments") }, { id: "appr", label: t("adm.appr"), badge: apprPending }];
   return (
     <div className="container-x py-8 sm:py-12">
       <p className="eyebrow mb-2">{t("adm.eyebrow")}</p>
       <h1 className="font-display text-3xl font-bold tracking-display sm:text-4xl">{t("nav.admin")}</h1>
       <Tabs tabs={tabs} value={tab} onChange={setTab} className="mt-6" />
       <div className="mt-8">
-        {tab === "overview" && <Overview />}{tab === "queue" && <Moderation />}{tab === "content" && <ContentManager />}{tab === "users" && <Users />}{tab === "comments" && <Comments />}
+        {tab === "overview" && (<><div className="mb-4 flex justify-end"><Button size="sm" variant="secondary" loading={reindexing} onClick={reindex} iconStart={<RefreshCw className="size-3.5" />}>{t("adm.reindex")}</Button></div><Overview /></>)}
+        {tab === "appr" && <Appreciations onChanged={refreshAppr} />}{tab === "queue" && <Moderation />}{tab === "content" && <ContentManager />}{tab === "users" && <Users />}{tab === "comments" && <Comments />}
       </div>
     </div>
   );

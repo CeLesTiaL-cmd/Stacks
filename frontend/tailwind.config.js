@@ -7,7 +7,7 @@ export default {
     colors: {
       canvas: c("canvas"), surface: c("surface"), raised: c("raised"), ink: c("ink"), muted: c("muted"), subtle: c("subtle"), line: c("line"),
       accent: { DEFAULT: c("accent"), hover: c("accent-hover"), ink: c("accent-ink"), tint: c("accent-tint"), text: c("accent-text") },
-      danger: c("danger"), warn: c("warn"),
+      danger: c("danger"), warn: c("warn"), coral: { DEFAULT: c("coral"), tint: c("coral-tint") },
       tone: { sky: c("tone-sky"), mint: c("tone-mint"), lilac: c("tone-lilac"), amber: c("tone-amber"), rose: c("tone-rose") },
     },
     fontFamily: { display: ["var(--font-display)"], sans: ["var(--font-body)"], mono: ["var(--font-mono)"] },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { UserCheck, UserPlus } from "lucide-react";
+import { MessageCircle, UserCheck, UserPlus } from "lucide-react";
 import api, { errorMessage } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../i18n/index.jsx";
@@ -35,6 +35,7 @@ export default function FollowButton({ userId }) {
           {st?.isFollowing ? t("follow.following") : t("follow.follow")}
         </Button>
       )}
+      {!own && st?.mutual && <Button size="sm" variant="secondary" to={`/messages/${userId}`} iconStart={<MessageCircle className="size-4" />}>{t("msg.cta")}</Button>}
       {st && <span className="text-sm text-muted tabular-nums">{t("follow.followers", { count: n(st.followers) })}</span>}
     </div>
   );

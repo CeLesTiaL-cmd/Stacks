@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BadgeCheck, Bookmark as BookmarkIcon, CloudUpload, Eye, Mail, Pencil, Trash2 } from "lucide-react";
+import { BadgeCheck, Bookmark as BookmarkIcon, CloudUpload, Eye, ImagePlus, Mail, Pencil, Trash2 } from "lucide-react";
 import api, { errorMessage } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../i18n/index.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { VISIBILITIES } from "../lib/fileTypes.js";
+import { optimizedImage } from "../lib/cloud.js";
+import { CodeforcesIcon, FacebookIcon, GitHubIcon, LinkedInIcon } from "../components/ui/BrandIcons.jsx";
 import Avatar from "../components/ui/Avatar.jsx";
 import Button from "../components/ui/Button.jsx";
 import Tabs from "../components/ui/Tabs.jsx";
@@ -92,6 +94,23 @@ function Settings() {
   const [preview, setPreview] = useState(profile?.avatarUrl || "");
   const [busy, setBusy] = useState("");
   const [instError, setInstError] = useState("");
+  const [coverFile, setCoverFile] = useState(null);
+  const [coverPreview, setCoverPreview] = useState(profile?.coverUrl ? optimizedImage(profile.coverUrl, 1200) : "");
+  const [links, setLinks] = useState({ facebook: "", github: "", linkedin: "", codeforces: "" });
+  const [linkError, setLinkError] = useState("");
+  useEffect(() => { if (profile?._id) api.get(`/api/users/${profile._id}/links`).then((r) => setLinks((l) => ({ ...l, ...r.data }))).catch(() => {}); }, [profile?._id]);
+  const pickCover = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (!f.type.startsWith("image/") || f.size > 5 * 1024 * 1024) return toast.error(t("set.coverBad"));
+    setCoverFile(f); setCoverPreview(URL.createObjectURL(f));
+  };
+  const saveCover = () => run("cover", async () => { const fd = new FormData(); fd.append("cover", coverFile); await api.post("/api/users/me/avatar", fd); await refreshProfile(); setCoverFile(null); }, t("set.coverSaved"));
+  const saveLinks = async (e) => {
+    e.preventDefault(); setLinkError(""); setBusy("links");
+    try { const { data } = await api.put("/api/users/me/links", links); setLinks(data); toast.success(t("set.linksSaved")); }
+    catch (err) { setLinkError(errorMessage(err, t)); } finally { setBusy(""); }
+  };
 
   const run = async (key, fn, ok) => { setBusy(key); try { await fn(); if (ok) toast.success(ok); } catch (err) { toast.error(errorMessage(err, t)); } finally { setBusy(""); } };
   const saveProfile = (e) => { e.preventDefault(); run("profile", async () => { await api.patch("/api/users/me", { ...form, privacy }); await refreshProfile(); }, t("dash.saved")); };
@@ -132,6 +151,27 @@ function Settings() {
           </div>
         )}
       </section>
+      <section className={`${card} lg:col-span-2`}>
+        <h2 className="font-display text-xl font-semibold tracking-display">{t("set.cover")}</h2>
+        <p className="mt-1 text-sm text-muted">{t("set.coverHint")}</p>
+        <div className="mt-4 h-28 overflow-hidden rounded-2xl border border-line bg-surface sm:h-40">{coverPreview ? <img src={coverPreview} alt="" className="size-full object-cover" /> : <div className="grid-paper flex size-full items-center justify-center text-subtle"><ImagePlus className="size-8" strokeWidth={1.4} /></div>}</div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <input type="file" accept="image/*" onChange={pickCover} aria-label={t("set.cover")} className="block text-sm text-muted file:me-3 file:rounded-full file:border-0 file:bg-surface file:px-4 file:py-2 file:text-sm file:font-medium file:text-ink" />
+          {coverFile && <Button size="sm" loading={busy === "cover"} onClick={saveCover}>{t("set.saveCover")}</Button>}
+        </div>
+      </section>
+
+      <form onSubmit={saveLinks} className={`${card} space-y-4 lg:col-span-2`}>
+        <div><h2 className="font-display text-xl font-semibold tracking-display">{t("set.links")}</h2><p className="mt-1 text-sm text-muted">{t("set.linksHint")}</p></div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {[["facebook", "Facebook", FacebookIcon, "facebook.com/yourname"], ["github", "GitHub", GitHubIcon, "github.com/yourname"], ["linkedin", "LinkedIn", LinkedInIcon, "linkedin.com/in/yourname"], ["codeforces", "Codeforces", CodeforcesIcon, "codeforces.com/profile/yourname"]].map(([k, label, Icon, ph]) => (
+            <Field key={k} label={label}>{(id) => <div className="relative"><Icon className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" /><Input id={id} inputMode="url" autoComplete="off" value={links[k]} placeholder={ph} onChange={(e) => setLinks((l) => ({ ...l, [k]: e.target.value }))} className="ps-10" /></div>}</Field>
+          ))}
+        </div>
+        {linkError && <Alert tone="danger">{linkError}</Alert>}
+        <Button type="submit" loading={busy === "links"}>{t("set.saveLinks")}</Button>
+      </form>
+
       <form onSubmit={saveProfile} className={`${card} space-y-4 lg:col-span-2`}>
         <h2 className="font-display text-xl font-semibold tracking-display">{t("dash.details")}</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
