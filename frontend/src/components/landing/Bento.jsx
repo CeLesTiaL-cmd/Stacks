@@ -30,7 +30,6 @@ export default function Bento({ stats }) {
       <div className="container-x">
         <div className="mx-auto mb-12 max-w-2xl text-center">
           <BlurIn className="font-display text-4xl font-bold tracking-display sm:text-5xl">{t("land.b.title")}</BlurIn>
-          <p className="mt-3 text-muted">{t("land.b.sub")}</p>
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
           <Card className="md:col-span-3" title={t("land.b1.t")} text={t("land.b1.d")}><Bars /></Card>

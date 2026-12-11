@@ -9,6 +9,7 @@ import Avatar from "../components/ui/Avatar.jsx";
 import { CodeforcesIcon, FacebookIcon, GitHubIcon, LinkedInIcon } from "../components/ui/BrandIcons.jsx";
 import { Badge, EmptyState, PageSkeleton } from "../components/ui/feedback.jsx";
 import FollowButton from "../components/FollowButton.jsx";
+import SocialLinks from "../components/SocialLinks.jsx";
 
 const SOCIAL = [["facebook", "Facebook", FacebookIcon], ["github", "GitHub", GitHubIcon], ["linkedin", "LinkedIn", LinkedInIcon], ["codeforces", "Codeforces", CodeforcesIcon]];
 
@@ -43,12 +44,7 @@ export default function Profile() {
         <p className="mt-3 text-muted">{[profile.degree, profile.department, profile.university].filter(Boolean).join(" · ")}</p>
         {profile.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words">{profile.bio}</p>}
         {(buttons.length > 0 || profile.website) && (
-          <div className="mt-5 flex flex-wrap gap-2.5">
-            {buttons.map(([k, label, Icon, href]) => (
-              <a key={k} href={href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-2 rounded-full border border-line bg-raised px-4 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-soft"><Icon className="size-4" />{label}</a>
-            ))}
-            {/^https?:\/\//.test(profile.website || "") && <a href={profile.website} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-2 rounded-full border border-line bg-raised px-4 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-soft"><ExternalLink className="size-4" />{t("profile.website")}</a>}
-          </div>
+          <SocialLinks className="mt-5" items={[...buttons.map(([k, label, Icon, href]) => ({ key: k, label, Icon, href })), ...(/^https?:\/\//.test(profile.website || "") ? [{ key: "web", label: t("profile.website"), Icon: ExternalLink, href: profile.website }] : [])]} />
         )}
         {stats && <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">{stats.map(([label, value]) => <div key={label} className="rounded-2xl border border-line bg-raised px-4 py-3"><dd className="font-display text-2xl font-bold tabular-nums">{n(value ?? 0)}</dd><dt className="text-xs text-muted">{label}</dt></div>)}</dl>}
         <h2 className="mb-5 mt-12 font-display text-2xl font-semibold tracking-display">{t("profile.uploads")}</h2>

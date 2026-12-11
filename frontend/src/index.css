@@ -4,8 +4,8 @@
 @tailwind utilities;
 
 :root {
-  --canvas: 243 245 244; --surface: 234 238 236; --raised: 255 255 255; --ink: 16 20 18; --muted: 88 98 93; --subtle: 128 138 133; --line: 221 227 223;
-  --coral: 220 88 68; --coral-tint: 252 232 227;
+  --canvas: 241 242 245; --surface: 233 235 239; --raised: 255 255 255; --ink: 16 20 18; --muted: 88 98 93; --subtle: 128 138 133; --line: 224 226 232;
+  --coral: 240 90 76; --coral-tint: 253 232 229;
   --accent: 11 122 85; --accent-hover: 8 98 69; --accent-ink: 255 255 255; --accent-tint: 226 243 235; --accent-text: 8 106 74;
   --danger: 193 52 52; --warn: 168 108 10;
   --tone-sky: 31 118 176; --tone-mint: 15 138 100; --tone-lilac: 84 106 132; --tone-amber: 176 112 10; --tone-rose: 200 60 90;

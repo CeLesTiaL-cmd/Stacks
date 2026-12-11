@@ -4,10 +4,10 @@ import Popover from "./ui/Popover.jsx";
 
 const EMOJI = ["😂", "😭", "💀", "🔥", "✨", "🫡", "👍", "👏", "❤️", "🙏", "🤝", "💯", "🤔", "😎", "🥲", "🤯", "🫶", "👀", "😅", "🥹", "🎉", "✅", "📚", "🧠", "💡", "🚀", "☕", "🙌", "😤", "🥳", "🤓", "📝", "💻", "🐛", "⚡", "😮"];
 
-export default function EmojiPicker({ onPick }) {
+export default function EmojiPicker({ onPick, side = "bottom" }) {
   const { t } = useI18n();
   return (
-    <Popover align="start" className="w-64" trigger={(p) => (
+    <Popover align="start" side={side} className="w-64" trigger={(p) => (
       <button type="button" {...p} className="inline-flex size-9 items-center justify-center rounded-full text-muted transition hover:bg-surface hover:text-ink" aria-label={t("comment.emoji")}><Smile className="size-5" /></button>
     )}>
       {(close) => (

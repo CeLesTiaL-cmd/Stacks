@@ -108,7 +108,7 @@ export default function Messages() {
               </div>
               {thread.canSend ? (
                 <form onSubmit={send} className="flex items-end gap-2 border-t border-line p-3">
-                  <EmojiPicker onPick={addEmoji} />
+                  <EmojiPicker onPick={addEmoji} side="top" />
                   <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={1} placeholder={t("msg.placeholder")} aria-label={t("msg.placeholder")}
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
                     className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-canvas px-4 py-2.5 text-ink placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" />

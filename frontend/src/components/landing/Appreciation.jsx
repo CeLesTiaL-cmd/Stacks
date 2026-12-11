@@ -92,9 +92,7 @@ export default function Appreciation() {
     <section ref={ref} className="section" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="container-x">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="eyebrow mb-2">{t("app.eyebrow")}</p>
           <BlurIn className="font-display text-4xl font-bold tracking-display sm:text-5xl">{t("app.title")}</BlurIn>
-          <p className="mt-3 text-muted">{t("app.sub")}</p>
         </div>
 
         <div className="relative mx-auto mt-14 h-[23rem] w-full max-w-md sm:h-[21rem]">
